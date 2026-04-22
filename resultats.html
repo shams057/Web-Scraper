@@ -1,0 +1,306 @@
+{% extends "base.html" %}
+{% block title %}AutoMarché TN — Résultats{% endblock %}
+
+{% block content %}
+<div class="page">
+  <div class="container" style="padding-top:1rem;">
+
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:2rem;flex-wrap:wrap;gap:1rem;">
+      <div>
+        <h1 class="section-title" style="margin-bottom:0.25rem;">RÉSULTATS <span>&amp; GRAPHIQUES</span></h1>
+        <p style="color:var(--muted);font-size:0.85rem;">{{ total }} annonce(s) correspondent aux filtres actifs</p>
+      </div>
+    </div>
+
+    <!-- FILTERS -->
+    <form method="GET" action="/resultats" style="margin-bottom:2rem;">
+      <div style="background:var(--card);border:1px solid var(--border);border-radius:12px;padding:1.25rem;">
+        <div style="font-size:0.7rem;letter-spacing:0.1em;text-transform:uppercase;color:var(--muted);margin-bottom:1rem;">Filtres</div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0.75rem;align-items:end;">
+
+          <div>
+            <label style="font-size:0.75rem;color:var(--muted);display:block;margin-bottom:0.35rem;">Marque</label>
+            <select name="brand" style="width:100%;background:var(--bg3);border:1px solid var(--border);
+                color:var(--text);padding:0.5rem 0.75rem;border-radius:6px;font-size:0.85rem;">
+              <option value="Tous">Toutes les marques</option>
+              {% for b in filter_options.brands %}
+              <option value="{{ b }}" {% if active_filters.brand == b %}selected{% endif %}>{{ b }}</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div>
+            <label style="font-size:0.75rem;color:var(--muted);display:block;margin-bottom:0.35rem;">Carburant</label>
+            <select name="fuel" style="width:100%;background:var(--bg3);border:1px solid var(--border);
+                color:var(--text);padding:0.5rem 0.75rem;border-radius:6px;font-size:0.85rem;">
+              <option value="Tous">Tous carburants</option>
+              {% for f in filter_options.fuels %}
+              <option value="{{ f }}" {% if active_filters.fuel == f %}selected{% endif %}>{{ f }}</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div>
+            <label style="font-size:0.75rem;color:var(--muted);display:block;margin-bottom:0.35rem;">Prix min (TND)</label>
+            <input type="number" name="price_min" placeholder="0"
+              value="{{ active_filters.price_min }}"
+              style="width:100%;background:var(--bg3);border:1px solid var(--border);
+                color:var(--text);padding:0.5rem 0.75rem;border-radius:6px;font-size:0.85rem;">
+          </div>
+
+          <div>
+            <label style="font-size:0.75rem;color:var(--muted);display:block;margin-bottom:0.35rem;">Prix max (TND)</label>
+            <input type="number" name="price_max" placeholder="999999"
+              value="{{ active_filters.price_max }}"
+              style="width:100%;background:var(--bg3);border:1px solid var(--border);
+                color:var(--text);padding:0.5rem 0.75rem;border-radius:6px;font-size:0.85rem;">
+          </div>
+
+          <div style="display:flex;gap:0.5rem;">
+            <button type="submit" style="flex:1;background:var(--accent);color:#0a0a0f;
+                border:none;padding:0.55rem 1rem;border-radius:6px;
+                font-weight:600;font-size:0.85rem;cursor:pointer;">
+              Filtrer
+            </button>
+            <a href="/resultats" style="flex:1;text-align:center;border:1px solid var(--border);
+                color:var(--muted);padding:0.55rem 1rem;border-radius:6px;
+                font-size:0.85rem;text-decoration:none;line-height:1.8;">
+              Reset
+            </a>
+          </div>
+        </div>
+      </div>
+    </form>
+
+    <!-- STAT ROW -->
+    <div class="stat-grid" style="margin-bottom:2rem;">
+      <div class="card">
+        <div class="card-label">Prix moyen</div>
+        <div class="card-value" style="font-size:2rem;">{{ "{:,.0f}".format(stats.mean or 0).replace(",","&thinsp;") | safe }}</div>
+        <div class="card-sub">TND</div>
+      </div>
+      <div class="card">
+        <div class="card-label">Prix médian</div>
+        <div class="card-value" style="font-size:2rem;">{{ "{:,.0f}".format(stats.median or 0).replace(",","&thinsp;") | safe }}</div>
+        <div class="card-sub">TND</div>
+      </div>
+      <div class="card">
+        <div class="card-label">Min</div>
+        <div class="card-value" style="font-size:2rem;color:var(--success);">{{ "{:,.0f}".format(stats.min or 0).replace(",","&thinsp;") | safe }}</div>
+        <div class="card-sub">TND</div>
+      </div>
+      <div class="card">
+        <div class="card-label">Max</div>
+        <div class="card-value" style="font-size:2rem;color:var(--danger);">{{ "{:,.0f}".format(stats.max or 0).replace(",","&thinsp;") | safe }}</div>
+        <div class="card-sub">TND</div>
+      </div>
+      <div class="card">
+        <div class="card-label">Écart-type</div>
+        <div class="card-value" style="font-size:2rem;color:var(--accent3);">{{ "{:,.0f}".format(stats.std or 0).replace(",","&thinsp;") | safe }}</div>
+        <div class="card-sub">TND</div>
+      </div>
+    </div>
+
+    <!-- CHARTS ROW 1 -->
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;margin-bottom:1.5rem;">
+      <div class="chart-wrap">
+        <div class="chart-title">Prix moyen par marque (TND)</div>
+        <canvas id="chartBrandPrice" height="280"></canvas>
+      </div>
+      <div class="chart-wrap">
+        <div class="chart-title">Répartition par carburant</div>
+        <canvas id="chartFuelPie" height="280"></canvas>
+      </div>
+    </div>
+
+    <!-- CHARTS ROW 2 -->
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;margin-bottom:1.5rem;">
+      <div class="chart-wrap">
+        <div class="chart-title">Distribution des prix</div>
+        <canvas id="chartPriceDist" height="250"></canvas>
+      </div>
+      <div class="chart-wrap">
+        <div class="chart-title">Nombre d'annonces par marque</div>
+        <canvas id="chartBrandCount" height="250"></canvas>
+      </div>
+    </div>
+
+    <!-- CHART ROW 3 -->
+    <div style="margin-bottom:2rem;">
+      <div class="chart-wrap">
+        <div class="chart-title">Prix moyen par marque — classement croissant</div>
+        <canvas id="chartAvgBrand" height="200"></canvas>
+      </div>
+    </div>
+
+    <!-- TOP / BOTTOM TABLES -->
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;margin-bottom:3rem;">
+      <div class="card">
+        <div class="section-title" style="font-size:1.2rem;margin-bottom:1rem;">🏆 TOP 5 <span>les plus chers</span></div>
+        <table class="data-table">
+          <thead><tr><th>Véhicule</th><th>Carburant</th><th>Promo</th><th>Prix</th></tr></thead>
+          <tbody>
+            {% for car in top %}
+            <tr>
+              <td style="font-weight:500;">{{ car.title[:30] }}</td>
+              <td>
+                {% if car.fuel is defined %}
+                {% set fuel_cls = car.fuel.lower().replace('é','e').replace('è','e') %}
+                <span class="pill pill-{{ fuel_cls }}">{{ car.fuel }}</span>
+                {% endif %}
+              </td>
+              <td style="color:var(--accent);font-size:0.8rem;">{{ '✓' if car.promo else '' }}</td>
+              <td style="font-family:'JetBrains Mono',monospace;color:var(--accent2);font-weight:600;font-size:0.85rem;">
+                {{ "{:,.0f}".format(car.price).replace(",","&thinsp;") | safe }} DT
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div class="card">
+        <div class="section-title" style="font-size:1.2rem;margin-bottom:1rem;">💰 TOP 5 <span style="color:var(--success)">les moins chers</span></div>
+        <table class="data-table">
+          <thead><tr><th>Véhicule</th><th>Carburant</th><th>Promo</th><th>Prix</th></tr></thead>
+          <tbody>
+            {% for car in bottom %}
+            <tr>
+              <td style="font-weight:500;">{{ car.title[:30] }}</td>
+              <td>
+                {% if car.fuel is defined %}
+                {% set fuel_cls = car.fuel.lower().replace('é','e').replace('è','e') %}
+                <span class="pill pill-{{ fuel_cls }}">{{ car.fuel }}</span>
+                {% endif %}
+              </td>
+              <td style="color:var(--accent);font-size:0.8rem;">{{ '✓' if car.promo else '' }}</td>
+              <td style="font-family:'JetBrains Mono',monospace;color:var(--success);font-weight:600;font-size:0.85rem;">
+                {{ "{:,.0f}".format(car.price).replace(",","&thinsp;") | safe }} DT
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const CD = {{ chart_data | safe }};
+const ACCENT  = "#e8ff47";
+const ACCENT2 = "#ff6b35";
+const ACCENT3 = "#7c5cfc";
+const SUCCESS = "#39d98a";
+const DANGER  = "#ff4d6d";
+const MUTED   = "#7a7a98";
+const PALETTE = [ACCENT, ACCENT2, ACCENT3, SUCCESS, DANGER, "#00d4ff", "#ff9500", "#c084fc", "#34d399", "#f87171", "#60a5fa", "#fbbf24"];
+
+// Chart 1: Price by brand (horizontal bar)
+const brandLabels = Object.keys(CD.price_by_brand);
+const brandVals   = Object.values(CD.price_by_brand);
+new Chart(document.getElementById("chartBrandPrice"), {
+  type: "bar",
+  data: {
+    labels: brandLabels,
+    datasets: [{
+      label: "Prix moyen (TND)",
+      data: brandVals,
+      backgroundColor: brandLabels.map((_, i) => PALETTE[i % PALETTE.length] + "cc"),
+      borderColor: brandLabels.map((_, i) => PALETTE[i % PALETTE.length]),
+      borderWidth: 1, borderRadius: 4,
+    }]
+  },
+  options: {
+    indexAxis: "y", responsive: true,
+    plugins: { legend: { display: false } },
+    scales: {
+      x: { grid: { color: "rgba(255,255,255,0.05)" }, ticks: { color: MUTED } },
+      y: { grid: { display: false }, ticks: { color: "#c0c0d8", font: { size: 11 } } },
+    }
+  }
+});
+
+// Chart 2: Fuel pie
+new Chart(document.getElementById("chartFuelPie"), {
+  type: "doughnut",
+  data: {
+    labels: Object.keys(CD.count_by_fuel),
+    datasets: [{
+      data: Object.values(CD.count_by_fuel),
+      backgroundColor: [ACCENT+"bb", ACCENT2+"bb", SUCCESS+"bb", ACCENT3+"bb", DANGER+"bb"],
+      borderColor: "#111118", borderWidth: 3,
+    }]
+  },
+  options: {
+    cutout: "60%",
+    plugins: { legend: { position: "bottom", labels: { color: "#c0c0d8", padding: 16, font: { size: 11 } } } }
+  }
+});
+
+// Chart 3: Price distribution histogram
+new Chart(document.getElementById("chartPriceDist"), {
+  type: "bar",
+  data: {
+    labels: CD.price_distribution.labels,
+    datasets: [{
+      label: "Nombre d'annonces",
+      data: CD.price_distribution.values,
+      backgroundColor: ACCENT3 + "99", borderColor: ACCENT3,
+      borderWidth: 1, borderRadius: 4,
+    }]
+  },
+  options: {
+    responsive: true, plugins: { legend: { display: false } },
+    scales: {
+      x: { grid: { display: false }, ticks: { color: MUTED, font: { size: 10 } } },
+      y: { grid: { color: "rgba(255,255,255,0.05)" }, ticks: { color: MUTED } },
+    }
+  }
+});
+
+// Chart 4: Count by brand
+new Chart(document.getElementById("chartBrandCount"), {
+  type: "bar",
+  data: {
+    labels: Object.keys(CD.count_by_brand),
+    datasets: [{
+      label: "Annonces",
+      data: Object.values(CD.count_by_brand),
+      backgroundColor: SUCCESS + "99", borderColor: SUCCESS,
+      borderWidth: 1, borderRadius: 4,
+    }]
+  },
+  options: {
+    responsive: true, plugins: { legend: { display: false } },
+    scales: {
+      x: { grid: { display: false }, ticks: { color: MUTED } },
+      y: { grid: { color: "rgba(255,255,255,0.05)" }, ticks: { color: MUTED } },
+    }
+  }
+});
+
+// Chart 5: Avg price by brand (line)
+const avgKeys = Object.keys(CD.avg_price_by_brand);
+const avgVals = Object.values(CD.avg_price_by_brand);
+new Chart(document.getElementById("chartAvgBrand"), {
+  type: "line",
+  data: {
+    labels: avgKeys,
+    datasets: [{
+      label: "Prix moyen (TND)",
+      data: avgVals,
+      borderColor: ACCENT, backgroundColor: ACCENT + "18",
+      fill: true, tension: 0.4,
+      pointBackgroundColor: ACCENT, pointRadius: 4, pointHoverRadius: 6,
+    }]
+  },
+  options: {
+    responsive: true, plugins: { legend: { display: false } },
+    scales: {
+      x: { grid: { color: "rgba(255,255,255,0.05)" }, ticks: { color: MUTED } },
+      y: { grid: { color: "rgba(255,255,255,0.05)" }, ticks: { color: MUTED } },
+    }
+  }
+});
+</script>
+{% endblock %}

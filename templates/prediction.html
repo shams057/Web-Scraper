@@ -1,0 +1,206 @@
+{% extends "base.html" %}
+{% block title %}AutoMarché TN — Prédiction IA{% endblock %}
+
+{% block content %}
+<div class="page">
+  <div class="container" style="padding-top:1rem;">
+
+    <div style="margin-bottom:2rem;">
+      <h1 class="section-title" style="margin-bottom:0.25rem;">PRÉDICTION <span>IA</span></h1>
+      <p style="color:var(--muted);font-size:0.85rem;">
+        Régression linéaire + moyenne mobile glissante — horizon : 7 jours
+      </p>
+    </div>
+
+    <!-- MODEL INFO CARD -->
+    <div class="card" style="margin-bottom:2rem;display:flex;gap:2rem;align-items:center;flex-wrap:wrap;">
+      <div>
+        <div class="card-label">Méthode</div>
+        <div style="font-weight:600;">Blend Régression Linéaire + Moyenne Mobile</div>
+        <div style="color:var(--muted);font-size:0.8rem;margin-top:0.25rem;">60% tendance linéaire · 40% MA(5)</div>
+      </div>
+      <div>
+        <div class="card-label">Variable cible</div>
+        <div style="font-weight:600;">Nombre d'annonces publiées / jour</div>
+      </div>
+      <div>
+        <div class="card-label">Groupement</div>
+        <div style="font-weight:600;">Par type de carburant &amp; par marque</div>
+      </div>
+      <div>
+        <div class="card-label">Horizon</div>
+        <div style="font-weight:600;font-family:'Bebas Neue',sans-serif;font-size:1.5rem;color:var(--accent);">7 jours</div>
+      </div>
+    </div>
+
+    <!-- TABS -->
+    <div style="display:flex;gap:0.5rem;margin-bottom:1.5rem;">
+      <button onclick="switchTab('fuel')" id="tab-fuel"
+        style="background:var(--accent);color:#0a0a0f;border:none;
+               padding:0.55rem 1.2rem;border-radius:6px;font-weight:600;
+               font-size:0.85rem;cursor:pointer;">
+        Par carburant
+      </button>
+      <button onclick="switchTab('brand')" id="tab-brand"
+        style="background:var(--bg3);color:var(--muted);border:1px solid var(--border);
+               padding:0.55rem 1.2rem;border-radius:6px;font-weight:500;
+               font-size:0.85rem;cursor:pointer;">
+        Par marque
+      </button>
+    </div>
+
+    <!-- FUEL PREDICTIONS -->
+    <div id="panel-fuel">
+      <div id="fuel-summary" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1rem;margin-bottom:2rem;"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;" id="fuel-charts"></div>
+    </div>
+
+    <!-- BRAND PREDICTIONS -->
+    <div id="panel-brand" style="display:none;">
+      <div id="brand-summary" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1rem;margin-bottom:2rem;"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;" id="brand-charts"></div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+const FUEL_PREDS  = {{ fuel_preds | safe }};
+const BRAND_PREDS = {{ brand_preds | safe }};
+
+const ACCENT  = "#e8ff47";
+const ACCENT2 = "#ff6b35";
+const ACCENT3 = "#7c5cfc";
+const SUCCESS = "#39d98a";
+const DANGER  = "#ff4d6d";
+const MUTED   = "#7a7a98";
+const PALETTE = [ACCENT, ACCENT2, ACCENT3, SUCCESS, DANGER, "#00d4ff", "#ff9500", "#c084fc", "#34d399", "#f87171", "#60a5fa", "#fbbf24"];
+
+const chartInstances = {};
+
+function renderSummaryCards(preds, containerId) {
+  const cont = document.getElementById(containerId);
+  cont.innerHTML = "";
+  preds.forEach(p => {
+    const trendColor = p.trend === "hausse" ? SUCCESS : p.trend === "baisse" ? DANGER : MUTED;
+    cont.innerHTML += `
+      <div class="card">
+        <div class="card-label">${p.category}</div>
+        <div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.4rem;">
+          <span style="font-family:'Bebas Neue',sans-serif;font-size:2rem;color:${trendColor};">
+            ${p.predicted_avg.toFixed(1)}
+          </span>
+          <span style="font-size:0.75rem;color:var(--muted);">annonces/j prévues</span>
+        </div>
+        <div style="font-size:0.75rem;color:var(--muted);">Actuel: ${p.current_avg.toFixed(1)} /j</div>
+        <div style="margin-top:0.5rem;">
+          <span style="display:inline-block;padding:0.2rem 0.6rem;border-radius:999px;
+                       font-size:0.7rem;font-weight:600;
+                       background:${trendColor}22;color:${trendColor};">
+            ${p.trend_icon} ${p.trend}
+          </span>
+        </div>
+      </div>`;
+  });
+}
+
+function renderCharts(preds, containerId, prefix) {
+  const cont = document.getElementById(containerId);
+  cont.innerHTML = "";
+  preds.forEach((p, i) => {
+    const canvasId = `${prefix}-chart-${i}`;
+    cont.innerHTML += `
+      <div class="chart-wrap">
+        <div class="chart-title">${p.category} — historique + prévision 7 jours</div>
+        <canvas id="${canvasId}" height="220"></canvas>
+      </div>`;
+  });
+
+  // Needs microtask to let DOM settle
+  setTimeout(() => {
+    preds.forEach((p, i) => {
+      const canvasId = `${prefix}-chart-${i}`;
+      const color = PALETTE[i % PALETTE.length];
+
+      const histDates  = p.historical_dates.map(d => d.slice(5)); // MM-DD
+      const futureDates = p.future_dates.map(d => d.slice(5));
+      const allLabels  = [...histDates, ...futureDates];
+
+      const histData   = p.historical_counts.map(v => ({ x: histDates[p.historical_counts.indexOf(v)], y: v }));
+      const forecastData = p.forecast.map((v, j) => ({ x: futureDates[j], y: v }));
+
+      // bridge point: last historical point connects to first forecast
+      const bridge = histDates.length > 0
+        ? [{ x: histDates[histDates.length - 1], y: p.historical_counts[p.historical_counts.length - 1] }]
+        : [];
+
+      if (chartInstances[canvasId]) chartInstances[canvasId].destroy();
+      chartInstances[canvasId] = new Chart(document.getElementById(canvasId), {
+        type: "line",
+        data: {
+          labels: allLabels,
+          datasets: [
+            {
+              label: "Historique",
+              data: [...p.historical_counts, ...Array(p.future_dates.length).fill(null)],
+              borderColor: color,
+              backgroundColor: color + "18",
+              fill: true, tension: 0.3,
+              pointRadius: 3, pointBackgroundColor: color,
+            },
+            {
+              label: "Prévision",
+              data: [...Array(p.historical_counts.length - 1).fill(null),
+                      p.historical_counts[p.historical_counts.length - 1],
+                      ...p.forecast],
+              borderColor: color,
+              borderDash: [6, 3],
+              backgroundColor: "transparent",
+              tension: 0.3,
+              pointRadius: 4,
+              pointStyle: "triangle",
+              pointBackgroundColor: color + "88",
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          plugins: {
+            legend: { labels: { color: "#c0c0d8", font: { size: 11 } } },
+            tooltip: { mode: "index", intersect: false },
+          },
+          scales: {
+            x: {
+              grid: { color: "rgba(255,255,255,0.05)" },
+              ticks: { color: MUTED, font: { size: 10 }, maxRotation: 45 },
+            },
+            y: {
+              grid: { color: "rgba(255,255,255,0.05)" },
+              ticks: { color: MUTED },
+              beginAtZero: true,
+            }
+          }
+        }
+      });
+    });
+  }, 50);
+}
+
+function switchTab(tab) {
+  const isFuel = tab === "fuel";
+  document.getElementById("panel-fuel").style.display  = isFuel ? "" : "none";
+  document.getElementById("panel-brand").style.display = isFuel ? "none" : "";
+
+  document.getElementById("tab-fuel").style.background  = isFuel ? "var(--accent)" : "var(--bg3)";
+  document.getElementById("tab-fuel").style.color       = isFuel ? "#0a0a0f" : "var(--muted)";
+  document.getElementById("tab-brand").style.background = !isFuel ? "var(--accent)" : "var(--bg3)";
+  document.getElementById("tab-brand").style.color      = !isFuel ? "#0a0a0f" : "var(--muted)";
+}
+
+// Initial render
+renderSummaryCards(FUEL_PREDS,  "fuel-summary");
+renderCharts(FUEL_PREDS,  "fuel-charts",  "fuel");
+renderSummaryCards(BRAND_PREDS, "brand-summary");
+renderCharts(BRAND_PREDS, "brand-charts", "brand");
+</script>
+{% endblock %}
